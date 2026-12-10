@@ -59,11 +59,12 @@ final class BookParser {
             try(Sink sink=new Sink(output)) {
                 if(ext.endsWith(".pdf")) pdf(c,source,sink,progress);
                 else if(ext.endsWith(".epub")) epub(source,sink,progress);
+                else if(ext.endsWith(".azw3")||ext.endsWith(".prc")||ext.endsWith(".mobi")||ext.endsWith(".azw")) KindleParser.parse(source,c.getCacheDir(),sink,progress);
                 else if(ext.endsWith(".docx")) {try(ZipFile z=new ZipFile(source)){ZipEntry e=z.getEntry("word/document.xml");if(e==null)throw new IOException("Brak dokumentu DOCX");try(InputStream in=z.getInputStream(e)){paragraphs(in,sink,true,progress);}}}
                 else if(ext.endsWith(".fb2")){try(InputStream in=new FileInputStream(source)){paragraphs(in,sink,false,progress);}}
                 else if(ext.endsWith(".txt")) txt(source,sink,progress);
                 else if(ext.endsWith(".html")||ext.endsWith(".htm")){try(InputStream in=new FileInputStream(source)){sink.part(html(read(in)));}}
-                else throw new IOException("Nieobsługiwany format. Wybierz PDF, EPUB, TXT, DOCX, HTML lub FB2.");
+                else throw new IOException("Nieobsługiwany format. Wybierz PDF, EPUB, TXT, DOCX, HTML, FB2, AZW3, PRC, MOBI lub AZW.");
                 check(); if(!sink.hasText)throw new IOException("Brak tekstu. Skan PDF wymaga OCR.");
             }
         } finally {source.delete();}

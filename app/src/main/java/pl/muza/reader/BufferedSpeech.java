@@ -18,6 +18,7 @@ final class BufferedSpeech {
     private final android.content.SharedPreferences prefs;
     private final LinkedBlockingQueue<Item> queue=new LinkedBlockingQueue<>(AHEAD);
     private volatile boolean cancelled, eof; private volatile AudioTrack track;
+    private final SpeechTreble treble=new SpeechTreble();
     private int cursor; private Item pending; private String pendingId;
     private final Thread worker;
     private static final class Item {
@@ -69,7 +70,7 @@ final class BufferedSpeech {
         while(!cancelled){
             active=queue.poll(15,TimeUnit.MILLISECONDS);if(active==null){progress();if(eof&&queue.isEmpty())break;continue;}
             main.post(this::request);SpeechChunks.Part p=active.part;
-            if(active.file!=null){SpeechPcm pcm=SpeechPcm.read(active.file);active.delete();if(pcm.samples.length==0)throw new IOException("Lektor zwrócił ciszę");open(pcm.rate,pcm.channels);if(cancelled)break;write(pcm.samples);}
+            if(active.file!=null){SpeechPcm pcm=SpeechPcm.read(active.file);active.delete();if(pcm.samples.length==0)throw new IOException("Lektor zwrócił ciszę");open(pcm.rate,pcm.channels);if(cancelled)break;treble.apply(pcm.samples,pcm.rate,pcm.channels,prefs.getInt("treble",0));write(pcm.samples);}
             if(track!=null&&!cancelled){int ms=delay(p.gap);if(ms>0)write(new short[(int)((long)rate*ms/1000)*channels]);if(!cancelled){markers.add(new Marker(written,p.end));progress();}}
             else if(!cancelled){int pEnd=p.end;main.post(()->{if(!cancelled)owner.bufferPosition(this,pEnd);});}
             active.delete();active=null;

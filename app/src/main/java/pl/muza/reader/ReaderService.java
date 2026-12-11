@@ -10,14 +10,19 @@ public class ReaderService extends Service {
  private void update(){session.setPlaybackState(new android.media.session.PlaybackState.Builder().setActions(android.media.session.PlaybackState.ACTION_PLAY|android.media.session.PlaybackState.ACTION_PAUSE|android.media.session.PlaybackState.ACTION_PLAY_PAUSE|android.media.session.PlaybackState.ACTION_STOP|android.media.session.PlaybackState.ACTION_SKIP_TO_NEXT|android.media.session.PlaybackState.ACTION_SKIP_TO_PREVIOUS).setState(playing?3:2,0,playing?1:0).build());getSystemService(NotificationManager.class).notify(11,notification());}
 
  private int delay(String k,int def){return Math.max(0,Math.min(200,prefs.getInt(k,def)));}
- public boolean isRead(){return !key.isEmpty()&&prefs.getBoolean("read:"+key,title.startsWith("-- "));}
+ private String canonical(String id){try{android.net.Uri uri=android.net.Uri.parse(id);return android.provider.DocumentsContract.buildDocumentUri(uri.getAuthority(),android.provider.DocumentsContract.getDocumentId(uri)).toString();}catch(Exception e){return id;}}
+ public int bookmarkPosition(){return key.isEmpty()?-1:prefs.getInt("bookmark:"+canonical(key),-1);}
+ public void setBookmark(){if(!key.isEmpty())prefs.edit().putInt("bookmark:"+canonical(key),pos).apply();}
+ public void jumpBookmark(){int mark=bookmarkPosition();if(mark<0||book.isEmpty())return;boolean was=playing;pause();pos=Math.max(0,Math.min(book.length(),mark));save();if(was&&pos<book.length())play();}
+ public void clearBookmark(){if(!key.isEmpty())prefs.edit().remove("bookmark:"+canonical(key)).apply();}
+ public boolean isRead(){return !key.isEmpty()&&prefs.getBoolean("read:"+canonical(key),prefs.getBoolean("read:"+key,title.startsWith("-- ")));}
  public String displayTitle(){String base=title.startsWith("-- ")?title.substring(3):title;return isRead()?"-- "+base:base;}
- public void setRead(boolean read){if(!key.isEmpty())prefs.edit().putBoolean("read:"+key,read).apply();update();}
- public void changeIdentity(String id,String name,boolean read){String old=key;key=id;title=name;android.content.SharedPreferences.Editor e=prefs.edit();if(!old.equals(id))e.remove("position:"+old).remove("read:"+old);e.putString("lastUri",id).putString("cacheTitle",name).putInt("position:"+id,pos).putBoolean("read:"+id,read).apply();update();}
- public boolean clearBook(){pause();BookText old=book;String id=key;book=new BookText();key="";title="";pos=0;end=0;prefs.edit().remove("lastUri").remove("cacheTitle").remove("cacheFile").remove("position:"+id).remove("read:"+id).commit();old.close();boolean deleted=old.file==null||!old.file.exists()||old.file.delete();refreshTone();update();return deleted;}
+ public void setRead(boolean read){if(!key.isEmpty())prefs.edit().putBoolean("read:"+key,read).putBoolean("read:"+canonical(key),read).apply();update();}
+ public void changeIdentity(String id,String name,boolean read){String old=key,oldCanonical=canonical(old),newCanonical=canonical(id);int mark=bookmarkPosition();key=id;title=name;android.content.SharedPreferences.Editor e=prefs.edit();if(!old.equals(id))e.remove("position:"+old).remove("read:"+old);if(!oldCanonical.equals(newCanonical))e.remove("position:"+oldCanonical).remove("read:"+oldCanonical).remove("bookmark:"+oldCanonical);if(mark>=0)e.putInt("bookmark:"+newCanonical,mark);e.putString("lastUri",id).putString("cacheTitle",name).putInt("position:"+id,pos).putInt("position:"+newCanonical,pos).putBoolean("read:"+id,read).putBoolean("read:"+newCanonical,read).apply();update();}
+ public boolean clearBook(){pause();BookText old=book;String id=key;book=new BookText();key="";title="";pos=0;end=0;prefs.edit().remove("lastUri").remove("cacheTitle").remove("cacheFile").remove("position:"+id).remove("read:"+id).remove("position:"+canonical(id)).remove("read:"+canonical(id)).remove("bookmark:"+canonical(id)).commit();old.close();boolean deleted=old.file==null||!old.file.exists()||old.file.delete();refreshTone();update();return deleted;}
  public void load(BookText text,String name,String id){
   pause(); BookText old=book; book=text; title=name; key=id;
-  pos=Math.max(0,Math.min(book.length(),prefs.getInt("position:"+key,0)));
+  pos=Math.max(0,Math.min(book.length(),prefs.getInt("position:"+canonical(key),prefs.getInt("position:"+key,0))));
   boolean saved=prefs.edit().putString("lastUri",id).putString("cacheFile",text.file.getName()).putString("cacheTitle",name).commit();
   old.close(); if(saved&&old.file!=null&&!old.file.equals(text.file))old.file.delete(); update();
  }
@@ -27,7 +32,7 @@ public class ReaderService extends Service {
   catch(java.io.IOException e){prefs.edit().remove("cacheFile").remove("cacheTitle").apply();}
  }
  private final Runnable sleepTask=()->{pause();}; public void timer(int minutes){h.removeCallbacks(sleepTask);if(minutes>0)h.postDelayed(sleepTask,minutes*60000L);}
- public void save(){if(!key.isEmpty())prefs.edit().putInt("position:"+key,pos).apply();}
+ public void save(){if(!key.isEmpty())prefs.edit().putInt("position:"+key,pos).putInt("position:"+canonical(key),pos).apply();}
  public void play(){if(playing||!ready||book.isEmpty())return;if(pos>=book.length())pos=0;playing=true;if(!wake.isHeld())wake.acquire();refreshTone();if(prefs.getBoolean("bufferedSpeech",true)){buffered=new BufferedSpeech(this);buffered.start();}else speak();update();}
  public void pause(){playing=false;generation++;stopBuffered();if(tts!=null)tts.stop();save();if(wake.isHeld())wake.release();refreshTone();update();}
  public void seek(int p){boolean was=playing;pause();pos=Math.max(0,Math.min(book.length(),p));int lower=Math.max(0,pos-350);while(pos>lower&&pos<book.length()&&!Character.isWhitespace(book.charAt(pos-1)))pos--;save();if(was)play();}
